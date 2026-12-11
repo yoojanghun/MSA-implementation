@@ -1,0 +1,25 @@
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: msa-slack-alert
+    receivers:
+      - uid: slack-receiver-1
+        type: slack
+        settings:
+          url: ${SLACK_WEBHOOK_URL:-https://hooks.slack.com/services/YOUR/WEBHOOK/URL}
+          title: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}'
+          text: |
+            {{ range .Alerts }}
+            *서비스/대상*: {{ .Labels.job }} {{ .Labels.queue }}
+            *상태*: {{ .Status }}
+            *설명*: {{ .Annotations.summary }}
+            {{ end }}
+
+policies:
+  - orgId: 1
+    receiver: msa-slack-alert
+    group_by: ['alertname', 'job']
+    group_wait: 10s
+    group_interval: 1m
+    repeat_interval: 10m

@@ -1,0 +1,24 @@
+services:
+  ngrinder-controller:
+    image: ngrinder/controller:3.5.9
+    container_name: msa-ngrinder-controller
+    restart: always
+    ports:
+      - "8080:80"
+      - "16001:16001"
+      - "12000-12009:12000-12009"
+    volumes:
+      - ngrinder_data:/opt/ngrinder-controller
+
+  ngrinder-agent:
+    image: ngrinder/agent:3.5.9
+    container_name: msa-ngrinder-agent
+    restart: always
+    command: ["ngrinder-controller:80"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - ngrinder-controller
+
+volumes:
+  ngrinder_data:
