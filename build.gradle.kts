@@ -30,6 +30,10 @@ subprojects {
         // RabbitMQ
         "implementation"("org.springframework.boot:spring-boot-starter-amqp")
 
+        // Observability (Spring Actuator + Prometheus 메트릭)
+        "implementation"("org.springframework.boot:spring-boot-starter-actuator")
+        "implementation"("io.micrometer:micrometer-registry-prometheus")
+
         // 단위 및 통합 테스트 공통 의존성 (JUnit 5, Mockito 포함)
         "testImplementation"("org.springframework.boot:spring-boot-starter-test")
         "testImplementation"("org.springframework.amqp:spring-rabbit-test")

@@ -8,21 +8,54 @@ services:
       MYSQL_ROOT_PASSWORD: password
       MYSQL_DATABASE: user_db
     ports:
-      - "3307:3306"     
+      - "3307:3306"
     volumes:
       - mariadb_data:/var/lib/mysql
 
-  # RabbitMQ (비동기 메시지 브로커)
+  # RabbitMQ (비동기 메시지 브로커 + Prometheus 메트릭 플러그인 활성화)
   rabbitmq:
     image: rabbitmq:3.13-management
     container_name: msa-rabbitmq
     restart: always
+    command: sh -c "rabbitmq-plugins enable --offline rabbitmq_prometheus && rabbitmq-server"
     ports:
       - "5672:5672"     # AMQP 프로토콜 포트
       - "15672:15672"   # Management Web UI (ID: guest / PW: guest)
+      - "15692:15692"   # Prometheus 메트릭 포트 (큐 적체 모니터링)
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
+
+  # Prometheus (메트릭 수집 서버)
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: msa-prometheus
+    restart: always
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  # Grafana (모니터링 대시보드 & 알람)
+  grafana:
+    image: grafana/grafana:latest
+    container_name: msa-grafana
+    restart: always
+    ports:
+      - "3000:3000"     # Web UI (ID: admin / PW: admin)
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
 
 volumes:
   mariadb_data:
   rabbitmq_data:
+  prometheus_data:
+  grafana_data:
