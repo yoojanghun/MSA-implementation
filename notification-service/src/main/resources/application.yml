@@ -9,6 +9,9 @@ spring:
     port: 5672
     username: guest
     password: guest
+    listener:
+      simple:
+        observation-enabled: true
 
 app:
   rabbitmq:
@@ -30,3 +33,10 @@ management:
     distribution:
       percentiles-histogram:
         http.server.requests: true
+  tracing:
+    sampling:
+      probability: 1.0
+
+logging:
+  pattern:
+    level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}]"

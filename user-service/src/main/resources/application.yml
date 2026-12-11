@@ -22,6 +22,8 @@ spring:
     port: 5672
     username: guest
     password: guest
+    template:
+      observation-enabled: true
   graphql:
     graphiql:
       enabled: true
@@ -52,3 +54,10 @@ management:
     distribution:
       percentiles-histogram:
         http.server.requests: true
+  tracing:
+    sampling:
+      probability: 1.0
+
+logging:
+  pattern:
+    level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}]"
