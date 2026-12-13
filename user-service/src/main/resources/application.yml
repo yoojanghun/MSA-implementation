@@ -39,6 +39,9 @@ app:
   rabbitmq:
     exchange: user.exchange
     routing-key: user.created.v1
+  graphql:
+    max-depth: 5
+    max-complexity: 50
 
 management:
   endpoints:

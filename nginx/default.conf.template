@@ -1,0 +1,51 @@
+upstream user_service {
+    # 추후 scale-out 시 server user-service-2:8081; 등을 추가해 로드밸런싱 가능
+    # user-service는 IP가 아니라 Docker Compose이름, 같은 Docker 안에서만 사용 가능. Nginx가 Docker 밖에 있으면 기동에 실패
+    server user-service:8081;
+}
+
+# HTTP (80) -> Let's Encrypt 인증서 갱신 경로만 허용하고 나머지는 HTTPS(443)로 리다이렉트
+server {
+    listen 80;
+    server_name ${DOMAIN_NAME};                 # DOMAIN_NAME으로 들어오는 요청을 서버로 전달
+
+    location /.well-known/acme-challenge/ {     # Let's Encrypt가 도메인 확인을 위해 이 경로로 파일 요청
+        root /var/www/certbot;
+    }
+
+    location / {                                # 나머지 HTTP 요청을 HTTPS로 redirect
+        return 301 https://$host$request_uri;
+    }
+}
+
+# HTTPS (443)
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${DOMAIN_NAME};
+
+    # Let's Encrypt SSL 인증서 경로
+    ssl_certificate /etc/letsencrypt/live/${DOMAIN_NAME}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${DOMAIN_NAME}/privkey.pem;
+
+    # TLS 보안 설정
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers on;
+    # add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+
+    # GraphQL API 엔드포인트만 허용 (운영 환경이므로 GraphiQL 제외)
+    location = /graphql {                               # "/graphql" 의 요청만 받음 (파라미터 제외 정확히 일치할 때만)
+        proxy_pass http://user_service;                 # http://user_service로 요청 전달
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # 헬스체크 공개 (Prometheus/Actuator 세부 지표는 외부 차단)
+    location = /actuator/health {
+        proxy_pass http://user_service;
+        proxy_set_header Host $host;
+    }
+}
