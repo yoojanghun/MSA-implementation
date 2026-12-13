@@ -92,16 +92,16 @@ jobs:
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
           script: |
-            mkdir -p ~/msa-app
+            mkdir -p ~/msa-app/nginx
 
-      # docker-compose 파일 복사
-      - name: Copy docker-compose.prod.yml to EC2
+      # docker-compose 및 nginx 설정 파일 복사
+      - name: Copy docker-compose.prod.yml and nginx config to EC2
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
-          source: "docker-compose.prod.yml"
+          source: "docker-compose.prod.yml,nginx/default.conf.template"
           target: "~/msa-app/"
 
       # ECR에서 이미지 pull 후 EC2 재시작
@@ -113,11 +113,12 @@ jobs:
           ECR_NOTIFICATION_REPOSITORY: ${{ secrets.ECR_NOTIFICATION_REPOSITORY }}
           AWS_REGION: ${{ secrets.AWS_REGION }}
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          DOMAIN_NAME: ${{ secrets.DOMAIN_NAME }}
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USERNAME }}
           key: ${{ secrets.EC2_SSH_KEY }}
-          envs: ECR_REGISTRY,ECR_USER_REPOSITORY,ECR_NOTIFICATION_REPOSITORY,AWS_REGION,DB_PASSWORD
+          envs: ECR_REGISTRY,ECR_USER_REPOSITORY,ECR_NOTIFICATION_REPOSITORY,AWS_REGION,DB_PASSWORD,DOMAIN_NAME
           script: |
             cd ~/msa-app
             mv -f docker-compose.prod.yml docker-compose.yml
@@ -127,6 +128,7 @@ jobs:
             ECR_USER_REPOSITORY=${ECR_USER_REPOSITORY}
             ECR_NOTIFICATION_REPOSITORY=${ECR_NOTIFICATION_REPOSITORY}
             DB_PASSWORD=${DB_PASSWORD}
+            DOMAIN_NAME=${DOMAIN_NAME}
             EOF
 
             aws ecr get-login-password --region ${AWS_REGION} | docker login --username AWS --password-stdin ${ECR_REGISTRY}

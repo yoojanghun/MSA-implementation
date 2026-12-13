@@ -35,14 +35,16 @@ services:
     image: ${ECR_REGISTRY}/${ECR_USER_REPOSITORY}:latest
     container_name: msa-user-service
     restart: always
-    ports:
-      - "8081:8081"
+    expose:
+      - "8081"
     environment:
       SPRING_DATASOURCE_URL: jdbc:mariadb://mariadb:3306/user_db
       SPRING_DATASOURCE_USERNAME: root
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-password}
       SPRING_RABBITMQ_HOST: rabbitmq
       SPRING_RABBITMQ_PORT: 5672
+      SPRING_GRAPHQL_GRAPHIQL_ENABLED: "false"
+      SPRING_GRAPHQL_SCHEMA_INTROSPECTION_ENABLED: "false"
     depends_on:
       mariadb:
         condition: service_healthy
@@ -53,14 +55,45 @@ services:
     image: ${ECR_REGISTRY}/${ECR_NOTIFICATION_REPOSITORY}:latest
     container_name: msa-notification-service
     restart: always
-    ports:
-      - "8082:8082"
+    expose:
+      - "8082"
     environment:
       SPRING_RABBITMQ_HOST: rabbitmq
       SPRING_RABBITMQ_PORT: 5672
     depends_on:
       rabbitmq:
         condition: service_healthy
+
+  nginx:
+    image: nginx:alpine
+    container_name: msa-nginx
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN_NAME: ${DOMAIN_NAME}
+      NGINX_ENVSUBST_FILTER: DOMAIN_NAME
+    volumes:
+      - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - ./certbot/www:/var/www/certbot:ro
+    command: >
+      /bin/sh -c "while :; do sleep 6h & wait $${!}; nginx -s reload; done & /docker-entrypoint.sh nginx -g 'daemon off;'"
+    depends_on:
+      - user-service
+
+  certbot:
+    image: certbot/certbot
+    container_name: msa-certbot
+    restart: always
+    volumes:
+      - /etc/letsencrypt:/etc/letsencrypt
+      - ./certbot/www:/var/www/certbot
+    entrypoint: >
+      /bin/sh -c "trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot; sleep 12h & wait $${!}; done;"
+    depends_on:
+      - nginx
 
 volumes:
   mariadb_data:
