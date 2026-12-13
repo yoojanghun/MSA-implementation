@@ -1,0 +1,135 @@
+# uses: 남이 만들어 놓은 재사용 가능한 모듈 가져다 쓰기 {소유자}/{저장소명}@{버전}
+# secrets.X: GitHub 저장소에 암호화해 둔 민감 정보 꺼내기
+# needs: 앞 작업이 끝나야 실행
+name: Build, Push to ECR, and Deploy to EC2
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build-and-push:
+    name: Test, Build & Push to AWS ECR
+    runs-on: ubuntu-latest
+
+    outputs:
+      ecr_registry: ${{ steps.login-ecr.outputs.registry }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      # 단위 테스트 (깨진 코드면 여기서 중단)
+      - name: Run Unit Tests
+        run: ./gradlew test
+
+      # 실행 가능한 JAR 파일 생성
+      - name: Build Spring Boot JARs
+        run: ./gradlew :user-service:bootJar :notification-service:bootJar
+
+      # AWS 인증 (이미지 올릴 권한 얻기)
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      # ECR 로그인 (이미지 올릴 권한 얻기)
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # user-service 이미지 빌드 후 push
+      - name: Build, tag, and push user-service image to ECR
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          ECR_REPOSITORY: ${{ secrets.ECR_USER_REPOSITORY }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG -t $ECR_REGISTRY/$ECR_REPOSITORY:latest ./user-service
+          docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+          docker push $ECR_REGISTRY/$ECR_REPOSITORY:latest
+
+      # notification-service 이미지 빌드 후 push
+      - name: Build, tag, and push notification-service image to ECR
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          ECR_REPOSITORY: ${{ secrets.ECR_NOTIFICATION_REPOSITORY }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG -t $ECR_REGISTRY/$ECR_REPOSITORY:latest ./notification-service
+          docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+          docker push $ECR_REGISTRY/$ECR_REPOSITORY:latest
+
+  deploy:
+    name: Deploy to EC2 Instance
+    needs: build-and-push
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Ensure deploy directory exists on EC2
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          script: |
+            mkdir -p ~/msa-app
+
+      # docker-compose 파일 복사
+      - name: Copy docker-compose.prod.yml to EC2
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          source: "docker-compose.prod.yml"
+          target: "~/msa-app/"
+
+      # ECR에서 이미지 pull 후 EC2 재시작
+      - name: Pull from ECR and restart services on EC2
+        uses: appleboy/ssh-action@v1.0.3
+        env:
+          ECR_REGISTRY: ${{ needs.build-and-push.outputs.ecr_registry }}
+          ECR_USER_REPOSITORY: ${{ secrets.ECR_USER_REPOSITORY }}
+          ECR_NOTIFICATION_REPOSITORY: ${{ secrets.ECR_NOTIFICATION_REPOSITORY }}
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          envs: ECR_REGISTRY,ECR_USER_REPOSITORY,ECR_NOTIFICATION_REPOSITORY,AWS_REGION,DB_PASSWORD
+          script: |
+            cd ~/msa-app
+            mv -f docker-compose.prod.yml docker-compose.yml
+
+            cat <<EOF > .env
+            ECR_REGISTRY=${ECR_REGISTRY}
+            ECR_USER_REPOSITORY=${ECR_USER_REPOSITORY}
+            ECR_NOTIFICATION_REPOSITORY=${ECR_NOTIFICATION_REPOSITORY}
+            DB_PASSWORD=${DB_PASSWORD}
+            EOF
+
+            aws ecr get-login-password --region ${AWS_REGION} | docker login --username AWS --password-stdin ${ECR_REGISTRY}
+            docker compose pull user-service notification-service
+            docker compose up -d --remove-orphans
+            docker image prune -f
