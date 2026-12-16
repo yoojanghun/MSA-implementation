@@ -19,6 +19,13 @@ groups:
             model:
               expr: up{job=~"user-service|notification-service|rabbitmq"}
               refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              expression: A
+              reducer: last
+              refId: B
+              type: reduce
           - refId: C
             datasourceUid: __expr__
             model:
@@ -29,12 +36,11 @@ groups:
                   operator:
                     type: and
                   query:
-                    params: [A]
-                  reducer:
-                    type: last
-              type: threshold
-              expression: A
+                    params: [B]
+                  type: query
+              expression: B
               refId: C
+              type: threshold
         for: 1m
         noDataState: Alerting
         execErrState: Alerting
@@ -54,6 +60,13 @@ groups:
             model:
               expr: (sum(rate(http_server_requests_seconds_count{status=~"5.."}[1m])) by (application) or (sum(rate(http_server_requests_seconds_count[1m])) by (application) * 0)) / sum(rate(http_server_requests_seconds_count[1m])) by (application)
               refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              expression: A
+              reducer: last
+              refId: B
+              type: reduce
           - refId: C
             datasourceUid: __expr__
             model:
@@ -64,12 +77,11 @@ groups:
                   operator:
                     type: and
                   query:
-                    params: [A]
-                  reducer:
-                    type: last
-              type: threshold
-              expression: A
+                    params: [B]
+                  type: query
+              expression: B
               refId: C
+              type: threshold
         for: 1m
         noDataState: OK
         execErrState: Alerting
@@ -89,6 +101,13 @@ groups:
             model:
               expr: rabbitmq_queue_messages_ready{queue="notification.user.created.queue"}
               refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              expression: A
+              reducer: last
+              refId: B
+              type: reduce
           - refId: C
             datasourceUid: __expr__
             model:
@@ -99,12 +118,11 @@ groups:
                   operator:
                     type: and
                   query:
-                    params: [A]
-                  reducer:
-                    type: last
-              type: threshold
-              expression: A
+                    params: [B]
+                  type: query
+              expression: B
               refId: C
+              type: threshold
         for: 1m
         noDataState: OK
         execErrState: Alerting
