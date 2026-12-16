@@ -32,6 +32,7 @@ public class UserGraphqlController {
     @MutationMapping
     public UserResponse createUser(@Argument CreateUserInput input) {
         log.info("GraphQL createUser 요청 수신: name={}", input.name());
+
         CreateUserCommand command = new CreateUserCommand(input.name(), input.email());
         User createdUser = createUserUseCase.createUser(command);
         return UserResponse.from(createdUser);
@@ -40,6 +41,7 @@ public class UserGraphqlController {
     @QueryMapping
     public UserResponse findUser(@Argument String id) {
         log.info("GraphQL findUser 조회 요청: id={}", id);
+
         return loadUserPort.loadUser(id)
                 .map(UserResponse::from)
                 .orElse(null);
@@ -48,6 +50,7 @@ public class UserGraphqlController {
     @QueryMapping
     public List<UserResponse> findAllUsers() {
         log.info("GraphQL findAllUsers 전체 조회 요청");
+
         return loadUserPort.loadAllUsers().stream()
                 .map(UserResponse::from)
                 .toList();

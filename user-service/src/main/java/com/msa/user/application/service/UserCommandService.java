@@ -31,7 +31,9 @@ public class UserCommandService implements CreateUserUseCase {
     public User createUser(CreateUserCommand command) {
         User newUser = User.create(command.name(), command.email());
         User savedUser = saveUserPort.saveUser(newUser);
+
         log.info("유저 저장 완료, 이벤트 발행 시작: userId={}", savedUser.id());
+
         publishUserEventPort.publishUserCreated(savedUser);
         return savedUser;
     }
