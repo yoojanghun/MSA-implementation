@@ -7,7 +7,7 @@ contactPoints:
       - uid: slack-receiver-1
         type: slack
         settings:
-          url: ${SLACK_WEBHOOK_URL:-https://hooks.slack.com/services/YOUR/WEBHOOK/URL}
+          url: ${SLACK_WEBHOOK_URL}
           title: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}'
           text: |
             {{ range .Alerts }}
