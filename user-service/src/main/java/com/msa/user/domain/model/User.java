@@ -5,8 +5,7 @@ import java.util.UUID;
 public record User(
         String id,
         String name,
-        String email
-) {
+        String email) {
     public static User create(String name, String email) {
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("Name must not be blank");
